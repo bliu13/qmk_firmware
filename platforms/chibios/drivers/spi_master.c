@@ -144,7 +144,7 @@ bool spi_start_extended(spi_start_config_t *start_config) {
     }
 #endif
 
-#if !(defined(WB32F3G71xx) || defined(WB32FQ95xx))
+#if !(defined(WB32F3G71xx) || defined(WB32FQ95xx) || defined(MCU_SN32))
     uint16_t roundedDivisor = 2;
     while (roundedDivisor < start_config->divisor) {
         roundedDivisor <<= 1;
@@ -165,6 +165,17 @@ bool spi_start_extended(spi_start_config_t *start_config) {
         return false;
     }
 #    endif
+#endif
+
+#if defined(MCU_SN32)
+    if (start_config->divisor < 2 || start_config->divisor > 512 || start_config->divisor % 2) {
+#        if (SPI_USE_MUTUAL_EXCLUSION == TRUE)
+        spiReleaseBus(&SPI_DRIVER);
+#        endif // (SPI_USE_MUTUAL_EXCLUSION == TRUE)
+        return false;
+    }
+
+    const uint32_t divisor = (start_config->divisor >> 1) - 1;
 #endif
 
 #if defined(K20x) || defined(KL2x)
@@ -353,6 +364,28 @@ bool spi_start_extended(spi_start_config_t *start_config) {
         case 1024:
             spiConfig.ctrl2 |= SPI_CTRL1_MDIV_3;
             spiConfig.ctrl1 |= SPI_CTRL1_MDIV_0;
+            break;
+    }
+#elif defined(MCU_SN32)
+    spiConfig.clkdiv = divisor;
+    spiConfig.slave  = false;
+
+    spiConfig.ctrl0 = SPI_DATA_LENGTH(8);
+
+    spiConfig.ctrl1 = start_config->lsb_first ? SPI_MLSB_LSB : SPI_MLSB_MSB;
+
+    switch (start_config->mode) {
+        case 0:
+            spiConfig.ctrl1 |= SPI_CPOL_LOW | SPI_CPHA_FALLING;
+            break;
+        case 1:
+            spiConfig.ctrl1 |= SPI_CPOL_LOW | SPI_CPHA_RISING;
+            break;
+        case 2:
+            spiConfig.ctrl1 |= SPI_CPOL_HIGH | SPI_CPHA_FALLING;
+            break;
+        case 3:
+            spiConfig.ctrl1 |= SPI_CPOL_HIGH | SPI_CPHA_RISING;
             break;
     }
 #else
