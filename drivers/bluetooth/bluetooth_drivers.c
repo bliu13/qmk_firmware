@@ -21,6 +21,8 @@
 #    include "bluefruit_le.h"
 #elif defined(BLUETOOTH_RN42)
 #    include "rn42.h"
+#elif defined(BLUETOOTH_ITON_BT)
+#    include "iton_bt.h"
 #endif
 
 void bluetooth_init(void) {
@@ -28,29 +30,59 @@ void bluetooth_init(void) {
     bluefruit_le_init();
 #elif defined(BLUETOOTH_RN42)
     rn42_init();
+#elif defined(BLUETOOTH_ITON_BT)
+    iton_bt_init();
 #endif
 }
 
 void bluetooth_task(void) {
 #if defined(BLUETOOTH_BLUEFRUIT_LE)
     bluefruit_le_task();
+#elif defined(BLUETOOTH_ITON_BT)
+    iton_bt_task();
 #endif
 }
 
 bool bluetooth_is_connected(void) {
 #if defined(BLUETOOTH_BLUEFRUIT_LE)
     return bluefruit_le_is_connected();
+#elif defined(BLUETOOTH_ITON_BT)
+    return iton_bt_is_connected;
 #else
     // TODO: drivers should check if BT is connected here
     return true;
 #endif
 }
 
+// Only the ITON driver needs strong definitions here; every other driver
+// relies on the weak defaults in bluetooth.c.
+#if defined(BLUETOOTH_ITON_BT)
+uint8_t bluetooth_keyboard_leds(void) {
+    // Gate on the connection flag: the module only pushes a lock-state
+    // frame while it is connected, so iton_bt_led_state holds whatever the
+    // last connection left behind once the link drops. Serving that stale
+    // octet would leave the MCU driving Caps/Num/Scroll from a host that is
+    // no longer there — the disconnect notification carries no LED octet
+    // ([SPEC §2.2]) and the spec does not say the module re-sends the state
+    // on the next connect, so the flag is the only reliable "is this fresh"
+    // signal available. host_update_active_driver() calls clear_keyboard()
+    // on a host switch, which resets the MCU-side lock state too, so the
+    // two sides stay consistent across the transition.
+    return iton_bt_is_connected ? iton_bt_led_state : 0;
+}
+
+void bluetooth_send_system(uint16_t usage) {
+    iton_bt_send_system(usage);
+}
+#endif // BLUETOOTH_ITON_BT
+
 void bluetooth_send_keyboard(report_keyboard_t *report) {
 #if defined(BLUETOOTH_BLUEFRUIT_LE)
     bluefruit_le_send_keyboard(report);
 #elif defined(BLUETOOTH_RN42)
     rn42_send_keyboard(report);
+#elif defined(BLUETOOTH_ITON_BT)
+    iton_bt_send_keyboard(report);
 #endif
 }
 
@@ -67,5 +99,7 @@ void bluetooth_send_consumer(uint16_t usage) {
     bluefruit_le_send_consumer(usage);
 #elif defined(BLUETOOTH_RN42)
     rn42_send_consumer(usage);
+#elif defined(BLUETOOTH_ITON_BT)
+    iton_bt_send_consumer(usage);
 #endif
 }

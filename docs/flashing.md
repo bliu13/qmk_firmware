@@ -501,7 +501,7 @@ CLI Flashing sequence:
 
 ## SN32 DFU
 
-The SN32 MCUs supported by QMK come preloaded with a factory bootloader that cannot be modified nor deleted.
+All SN32 MCUs supported by QMK come preloaded with a factory bootloader that cannot be modified nor deleted.
 
 To ensure compatibility with the SN32-DFU bootloader, make sure this block is present in your `rules.mk`:
 

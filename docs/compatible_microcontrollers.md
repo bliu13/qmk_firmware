@@ -81,7 +81,7 @@ For a detailed overview about the RP2040 support by QMK see the [dedicated RP204
 
 ### Sonix (SN32)
 
- * [SN32F248BF](https://www.sonix.com.tw/article-en-4336-30356)
+ * [SN32F24xB](https://www.sonix.com.tw/article-en-4336-30356)
 
 ## RISC-V
 
