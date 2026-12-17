@@ -35,6 +35,8 @@
 #    include "snled27351.h"
 #elif defined(RGB_MATRIX_WS2812)
 #    include "ws2812.h"
+#elif defined(RGB_MATRIX_SN32F2XX)
+#    include "sn32f2xx.h"
 #endif
 
 typedef struct {
