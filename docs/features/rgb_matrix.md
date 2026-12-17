@@ -24,6 +24,7 @@ RGB Matrix is an abstraction layer on top of an underlying LED driver API. The l
 |[IS31FL3743A](../drivers/is31fl3743a)|66      |
 |[IS31FL3745](../drivers/is31fl3745)  |48      |
 |[IS31FL3746A](../drivers/is31fl3746a)|24      |
+|[SN32F2XX](../drivers/sn32f2xx)      |?       |
 |[SNLED27351](../drivers/snled27351)  |64      |
 |[WS2812](../drivers/ws2812)          |?       |
 

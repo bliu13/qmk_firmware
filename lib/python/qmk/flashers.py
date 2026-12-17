@@ -94,7 +94,7 @@ def _find_bootloader():
                             details = 'halfkay'
                         else:
                             details = 'qmk-hid'
-                    elif bl in {'apm32-dfu', 'at32-dfu', 'gd32v-dfu', 'kiibohd', 'stm32-dfu'}:
+                    elif bl in {'apm32-dfu', 'at32-dfu', 'gd32v-dfu', 'kiibohd', 'sn32-dfu', 'stm32-dfu'}:
                         details = (vid, pid)
                     else:
                         details = None
@@ -212,6 +212,10 @@ def _flash_uf2(file):
     cli.run(['util/uf2conv.py', '--deploy', file], capture_output=False)
 
 
+def _flash_sonixflasher(details, file):
+    cli.run(['sonixflasher', '-v', f'{details[0]}/{details[1]}', '-f', file], capture_output=False)
+
+
 def flasher(mcu, file):
     # Avoid "expected string or bytes-like object, got 'WindowsPath" issues
     file = file.as_posix()
@@ -246,6 +250,8 @@ def flasher(mcu, file):
     elif bl == '_uf2_compatible_':
         if _flash_uf2(file):
             return (True, "Flashing only supports uf2 format files.")
+    elif bl == 'sn32-dfu':
+        _flash_sonixflasher(details, file)
     else:
         return (True, "Known bootloader found but flashing not currently supported!")
 

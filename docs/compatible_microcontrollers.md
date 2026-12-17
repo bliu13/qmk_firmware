@@ -79,6 +79,10 @@ You can also use any ARM chip with USB that [ChibiOS](https://www.chibios.org) s
 
 For a detailed overview about the RP2040 support by QMK see the [dedicated RP2040 page](platformdev_rp2040).
 
+### Sonix (SN32)
+
+ * [SN32F248BF](https://www.sonix.com.tw/article-en-4336-30356)
+
 ## RISC-V
 
 ### GigaDevice

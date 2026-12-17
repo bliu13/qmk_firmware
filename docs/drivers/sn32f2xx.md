@@ -64,12 +64,12 @@ Add the following to your `config.h`:
 |Define                             |Default                           |Description                                                                                         |
 |-----------------------------------|----------------------------------|----------------------------------------------------------------------------------------------------|
 |`SN32F2XX_RGB_MATRIX_ROW_PINS`     |*Not defined*                     |The GPIO pins connected to the RGB sink triplets on every row of the LEDs in the matrix<sup>1</sup> |
-|`SN32F2XX_RGB_MATRIX_COL_PINS`     |`MATRIX_COL_PINS`                 |The GPIO pins connected to the LED columns on every column of the LEDs in the matrix<sup>2</sup>    |
+|`SN32F2XX_RGB_MATRIX_COL_PINS`     |`MATRIX_COL_PINS`                 |The GPIO pins connected to the LED columns in the matrix<sup>2</sup>                               |
 |`SN32F2XX_RGB_MATRIX_COLS`         |`MATRIX_COLS`                     |Number of LED columns in the LED matrix                                                             |
 |`SN32F2XX_RGB_MATRIX_ROWS`         |`MATRIX_ROWS`                     |Number of LED rows in the LED matrix                                                                |
 |`SN32F2XX_RGB_MATRIX_ROW_CHANNELS` |`3`                               |The number of available color channels for each LED                                                 |
-|`SN32F2XX_PWM_OUTPUT_ACTIVE_LEVEL` |`SN32F2XX_PWM_OUTPUT_ACTIVE_LOW`  |The logic level that enables PWM output. Depends on transistor controlling PWM                      |
-|`SN32F2XX_RGB_OUTPUT_ACTIVE_LEVEL` |`SN32F2XX_RGB_OUTPUT_ACTIVE_HIGH` |The logic level that enables RGB output. Depends on transistor controlling RGB sinks                |
+|`SN32F2XX_PWM_OUTPUT_ACTIVE_LEVEL` |`SN32F2XX_PWM_OUTPUT_ACTIVE_LOW`  |The logic level that enables PWM output. Depends on the transistor controlling PWM                 |
+|`SN32F2XX_RGB_OUTPUT_ACTIVE_LEVEL` |`SN32F2XX_RGB_OUTPUT_ACTIVE_HIGH` |The logic level that enables the RGB output. Depends on the transistor controlling the RGB sinks   |
 |`SN32F2XX_PWM_DIRECTION`           |`DIODE_DIRECTION`                 |The scanning logic direction for the LED matrix                                                     |
 |`SN32F2XX_PWM_CONTROL`             |`HARDWARE_PWM`                    |Toggles hardware or software control for the PWM                                                    |
 |`SN32F2XX_LED_OUTPUT_LUMINOSITY_R` |`1`                               |Luminosity correction factor for the Red channel                                                    |
@@ -78,12 +78,12 @@ Add the following to your `config.h`:
 
 Notes:
 
-1. The currently supported RGB byte order is `R/B/G` for each row triplet. Example config for 3 rows `(R0, B0, G0, R1, B1, G1, R2, B2, G2)`
-2. If not user defined, it assumes shared matrix
+1. The currently supported RGB byte order is `R/B/G` for each row triplet. Example config for 3 rows: `(R0, B0, G0, R1, B1, G1, R2, B2, G2)`
+2. If not user-defined, the driver assumes a shared matrix.
 
 ## Shared Matrix {#shared-matrix}
 
-The driver can share LED matrix wiring with the key matrix, specifically columns. It takes over the key scanning routines and carefully times it to avoid key chatter and LED artifacts. Please note that key scan cycles are affected, although the result is a snappy key scan.
+The driver can share the LED matrix wiring with the key matrix columns. It takes over the key scanning routines and carefully times them to avoid key chatter and LED artifacts. Note that the key scan cycles are affected, although the result is a responsive key scan.
 
 
 ## ChibiOS/ARM Configuration {#arm-configuration}

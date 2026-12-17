@@ -51,7 +51,7 @@
         },
         "development_board": {
             "type": "string",
-            "enum": ["promicro", "elite_c", "elite_pi", "proton_c", "kb2040", "promicro_rp2040", "blok", "michi", "bit_c_pro", "stemcell", "bluepill", "blackpill_f401", "blackpill_f411", "bonsai_c4", "helios", "liatris", "imera", "svlinky"]
+            "enum": ["promicro", "elite_c", "elite_pi", "proton_c", "kb2040", "promicro_rp2040", "blok", "michi", "bit_c_pro", "stemcell", "bluepill", "blackpill_f401", "blackpill_f411", "bonsai_c4", "helios", "liatris", "imera", "svlinky", "sn32f240b_shared_matrix"]
         },
         "pin_compatible": {
             "type": "string",
@@ -100,6 +100,7 @@
                 "WB32F3G71",
                 "WB32FQ95",
                 "AT32F415",
+                "SN32F248BF",
                 "atmega16u2",
                 "atmega32u2",
                 "atmega16u4",
@@ -260,6 +261,7 @@
                 "qmk-dfu",
                 "qmk-hid",
                 "rp2040",
+                "sn32-dfu",
                 "stm32-dfu",
                 "stm32duino",
                 "tinyuf2",
@@ -667,6 +669,7 @@
                         "is31fl3743a",
                         "is31fl3745",
                         "is31fl3746a",
+                        "sn32f2xx",
                         "snled27351",
                         "ws2812"
                     ]
