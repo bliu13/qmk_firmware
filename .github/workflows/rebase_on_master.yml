@@ -1,0 +1,215 @@
+name: Rebase feature branch on master
+
+# Default-deny all permissions; only the build job opts into write access.
+permissions: {}
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: rebase-feature-branch
+  cancel-in-progress: true
+
+env:
+  BRANCH: rk61rk68-rgb-bt-iton
+
+jobs:
+  rebase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Only run in the fork, not if this file lands upstream
+    if: github.repository == 'bliu13/qmk_sn32'
+
+    permissions:
+      contents: write # push the rebased branch
+
+    outputs:
+      qmk_version: ${{ steps.resolve_tag.outputs.qmk_version }}
+      base_sha: ${{ steps.resolve_tag.outputs.base_sha }}
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        token: ${{ secrets.GITHUB_TOKEN }}
+        # Depth 50 covers the 9-commit changeset with headroom; full history
+        # of a QMK fork is tens of thousands of commits.
+        fetch-depth: 50
+        ref: ${{ env.BRANCH }}
+        persist-credentials: false
+
+    - name: Fetch upstream master
+      run: |
+        git config --global user.name "github-actions[bot]"
+        git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git remote add upstream https://github.com/qmk/qmk_firmware.git
+        # Shallow + blobless: enough depth to rebase onto the tip without
+        # dragging QMK's full history or file blobs. No tags: version comes
+        # from ls-remote below, which needs no objects at all.
+        git fetch --depth=50 --filter=blob:none upstream master
+
+    - name: Resolve QMK version and lease base
+      id: resolve_tag
+      run: |
+        set -e
+        # The fork has no tags. ls-remote asks the server only for ref
+        # names (no objects), filters to release tags, and sort -V picks
+        # the newest: 0.35.2 beats 0.100.0 correctly, unlike lexicographic.
+        QMK_VERSION=$(git ls-remote --tags --refs upstream 'refs/tags/0.*' \
+          | sed 's|.*refs/tags/||' | sort -V | tail -1)
+        if [ -z "$QMK_VERSION" ]; then
+          echo "::error::No 0.x tags found on upstream - refusing to build with an empty version"
+          exit 1
+        fi
+        # Capture before the rebase rewrites history, for an explicit lease
+        BASE_SHA=$(git rev-parse "origin/${BRANCH}")
+        echo "qmk_version=$QMK_VERSION" >> "$GITHUB_OUTPUT"
+        echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+        echo "QMK version: $QMK_VERSION (lease base: $BASE_SHA)"
+
+    - name: Rebase onto master
+      run: |
+        if ! git rebase upstream/master; then
+          echo "::error::Rebase hit conflicts - resolve locally and push, or fix the branch then re-run this workflow"
+          git rebase --abort || true
+          exit 1
+        fi
+
+    - name: Push rebased branch
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Sibling step in this job - `needs` context is not available here
+        BASE_SHA: ${{ steps.resolve_tag.outputs.base_sha }}
+      run: |
+        # Token goes straight into the push URL - no credential helper (which
+        # is parsed per-line and rejected tokens with special chars), and no
+        # write to .git/config.
+        # Explicit lease against the pre-rebase SHA. Bare --force-with-lease
+        # compares to the local tracking ref, which the rebase already moved,
+        # so the check would pass unconditionally and clobber a concurrent push.
+        git push "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" \
+          --force-with-lease="${BRANCH}:${BASE_SHA}" "$BRANCH"
+
+  build:
+    needs: rebase
+    runs-on: ubuntu-latest
+    container: ghcr.io/qmk/qmk_cli
+    timeout-minutes: 15
+
+    permissions:
+      contents: write # create releases and tags
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kb: royal_kludge/rk61_rgb
+            board: rk61
+            title: RK61 RGB+BT firmware
+            board_name: RK61 RGB+BT
+            mcu: SN32F248BF
+          - kb: royal_kludge/rk68_rgb
+            board: rk68
+            title: RK68 RGB+BT firmware
+            board_name: RK68 RGB+BT
+            mcu: SN32F248BF
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        token: ${{ secrets.GITHUB_TOKEN }}
+        ref: ${{ env.BRANCH }}
+        persist-credentials: false
+
+    - name: Fetch build submodules
+      run: |
+        # Container steps run as root; checkout ran as the runner user, so
+        # git refuses to touch the repo without an explicit exception.
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        # chibios: core RTOS/HAL (port_v6m.mk etc.).
+        # chibios-contrib: SN32 startup makefiles and board support
+        # (platform.mk falls through to CHIBIOS_CONTRIB for those).
+        # lufa: USB stack headers pulled in by the chibios protocol layer.
+        # printf: snprintf fallback the SN32 platform links against.
+        # The remaining four submodules are not needed for these builds.
+        # No --recursive: the SN32 files are at the top level of contrib,
+        # and its only nested submodule (ext/mcux-sdk) is NXP hardware
+        # support SN32 never uses.
+        git submodule update --init --depth=1 lib/chibios lib/chibios-contrib lib/lufa lib/printf
+
+    - name: Install dependencies
+      run: pip3 install -r requirements-dev.txt
+
+    - name: Compile firmware
+      run: qmk compile -kb "${{ matrix.kb }}" -km default
+
+    - name: Compute release tag
+      id: version
+      run: |
+        set -e
+        # Container runs steps as root while checkout ran as the runner user,
+        # so git refuses to touch the repo without an explicit exception.
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        HEX=".build/royal_kludge_${{ matrix.board }}_rgb_default.hex"
+        test -f "$HEX" || { echo "::error::Expected $HEX not found after build"; exit 1; }
+        BASE="${{ needs.rebase.outputs.qmk_version }}-${{ matrix.board }}"   # e.g. 0.35.2-rk61
+        # Key the tag on the short commit SHA of the rebased branch, so an
+        # unchanged branch re-rebased onto a newer master does not inflate the
+        # counter. Same source -> same tag; the create step then skips it.
+        SHORT_SHA=$(git rev-parse --short=7 HEAD)
+        echo "tag=${BASE}-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+        echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+        # GITHUB_SHA is master's head (what triggered the run), not the source
+        # of this firmware. Release targets must point at the checked-out commit.
+        echo "source_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        echo "Release tag: ${BASE}-${SHORT_SHA}"
+
+    - name: Create release
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        set -e
+        TAG="${{ steps.version.outputs.tag }}"
+        # Match the full ref, allowing an optional ^{} peeled suffix, so a longer
+        # tag sharing this name as a prefix is not mistaken for a duplicate.
+        if git ls-remote --tags origin "refs/tags/${TAG}" | grep -qE "refs/tags/${TAG}(\\^\\{\\})?$"; then
+          echo "Tag $TAG already exists for this commit - skipping release creation"
+          exit 0
+        fi
+        # The qmk_cli container may not ship the gh CLI; fetch a pinned copy.
+        # Update this version deliberately when bumping.
+        GH_VERSION=2.67.0
+        if ! command -v gh >/dev/null 2>&1; then
+          curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_amd64.tar.gz" \
+            | tar -xz -C /tmp --strip-components=2 "gh_${GH_VERSION}_linux_amd64/bin/gh"
+          # Container runs steps as root by default; install onto PATH
+          mv /tmp/gh /usr/local/bin/gh && chmod +x /usr/local/bin/gh
+        fi
+        NOTES=$(cat <<EOF
+        Community QMK build for the **${{ matrix.board_name }}** - Royal Kludge dual-mode keyboard on an SN32 MCU with an ITON Bluetooth module. Not affiliated with, or supported by, QMK.
+
+        | | |
+        |---|---|
+        | MCU | ${{ matrix.mcu }} (HFD2201KBA rebrand) - 64 KB flash / 8 KB RAM |
+        | QMK base | ${{ needs.rebase.outputs.qmk_version }} |
+        | Source | branch \`${BRANCH}\` @ [\`${{ steps.version.outputs.short_sha }}\`](https://github.com/${{ github.repository }}/tree/${{ steps.version.outputs.source_sha }}), rebased onto upstream master |
+        | Docs | [keyboard readme](https://github.com/${{ github.repository }}/blob/${{ steps.version.outputs.source_sha }}/keyboards/${{ matrix.kb }}/readme.md) - keymap, Bluetooth pairing, flashing procedure |
+
+        **Before flashing:** confirm your board is the SN32F248B variant. Enter the bootloader and run \`sonixflasher -c\` - it must report USB ID \`0c45:7040\`. Boards based on the SN32F26x (\`0c45:7010\`) are **not supported**: different flash/RAM layout, this firmware will not work on them.
+
+        **Flashing:** enter the bootloader with \`Fn\` + \`Left Ctrl\`, then write the \`.bin\` with sonixflasher - full procedure in the readme above.
+
+        Assets: \`.hex\` (universal), \`.bin\` (raw binary for flashing tools), \`.elf\` (for debugging with a probe).
+
+        Based on SN32 platform work from the [SonixQMK fork](https://github.com/SonixQMK/qmk_firmware); full credits in the keyboard readme linked above.
+        EOF
+        )
+        gh release create "$TAG" \
+          --target "${{ steps.version.outputs.source_sha }}" \
+          --title "${{ matrix.title }} (QMK ${{ needs.rebase.outputs.qmk_version }}, ${{ matrix.mcu }})" \
+          --notes "$NOTES" \
+          ".build/royal_kludge_${{ matrix.board }}_rgb_default.hex" \
+          ".build/royal_kludge_${{ matrix.board }}_rgb_default.bin" \
+          ".build/royal_kludge_${{ matrix.board }}_rgb_default.elf"
